@@ -8,9 +8,8 @@ intents = discord.Intents.default()
 intents.message_content = True
 bot = commands.Bot(command_prefix='!', intents=intents)
 
-# Konfiguracja
-CHANNEL_TO_WATCH = 1305850312971517952  # ID kanału z wiadomościami
-RESULT_CHANNEL = 1525412447354224651    # ID kanału z wynikiem
+CHANNEL_TO_WATCH = 1305850312971517952
+RESULT_CHANNEL = 1525412447354224651
 DATA_FILE = "stats.json"
 
 def load_data():
@@ -27,27 +26,34 @@ async def on_message(message):
         return
 
     data = load_data()
-    
-    # Reset o północy
     today = str(datetime.date.today())
-    if data["last_reset"] != today:
+    uid = str(message.author.id)
+
+    # 1. Reset globalny o północy
+    if data.get("last_reset") != today:
         data = {"users": {}, "last_reset": today}
-        save_data(data)
+    
+    if uid not in data["users"]:
+        data["users"][uid] = {"count": 0, "passa": 0, "last_date": None}
 
+    user = data["users"][uid]
+
+    # 2. Sprawdzenie czy użytkownik już dzisiaj zdobył passę
+    if user["last_date"] == today:
+        return # Przestaje słuchać dla tego użytkownika dzisiaj
+
+    # 3. Liczenie wiadomości (min 4 znaki)
     if len(message.content) >= 4:
-        uid = str(message.author.id)
-        if uid not in data["users"]:
-            data["users"][uid] = {"count": 0, "passa": 0}
-        
-        data["users"][uid]["count"] += 1
+        user["count"] += 1
 
-        if data["users"][uid]["count"] >= 3:
-            data["users"][uid]["count"] = 0
-            data["users"][uid]["passa"] += 1
+        if user["count"] >= 3:
+            user["count"] = 0
+            user["passa"] += 1
+            user["last_date"] = today # Zapisujemy, że dzisiaj już "zaliczył"
             
             channel = bot.get_channel(RESULT_CHANNEL)
             if channel:
-                await channel.send(f"Użytkownik {message.author.mention} ma już 🔥{data['users'][uid]['passa']} passy!")
+                await channel.send(f"Użytkownik {message.author.mention} ma już 🔥{user['passa']} passy!")
         
         save_data(data)
 
